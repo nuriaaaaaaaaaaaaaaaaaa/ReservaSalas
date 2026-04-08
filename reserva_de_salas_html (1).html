@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Reserva de Salas (Firebase)</title>
+  <style>
+    body { font-family: Arial; margin: 20px; }
+    h1 { text-align: center; }
+    .room { margin-bottom: 40px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 10px; text-align: center; }
+    th { background: #f4f4f4; }
+    .reserved { background: #ffcccc; }
+    .free { background: #ccffcc; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<h1>Reserva de Salas</h1>
+<div id="rooms"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, onSnapshot, query, where, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // 🔴 PEGA AQUÍ TU CONFIG DE FIREBASE
+  const firebaseConfig = {
+    apiKey: "TU_API_KEY",
+    authDomain: "TU_AUTH_DOMAIN",
+    projectId: "TU_PROJECT_ID",
+    storageBucket: "TU_BUCKET",
+    messagingSenderId: "TU_SENDER_ID",
+    appId: "TU_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const rooms = ["Fisio ZAMUDIO", "Fisio BILBAO"];
+  const hours = [9,10,11,12,13];
+
+  let reservations = {};
+
+  function render() {
+    const container = document.getElementById("rooms");
+    container.innerHTML = "";
+
+    rooms.forEach(room => {
+      const div = document.createElement("div");
+      div.className = "room";
+
+      const title = document.createElement("h2");
+      title.innerText = room;
+      div.appendChild(title);
+
+      const table = document.createElement("table");
+      const tr = document.createElement("tr");
+
+      hours.forEach(h => {
+        const th = document.createElement("th");
+        th.innerText = h + ":00";
+        tr.appendChild(th);
+      });
+
+      table.appendChild(tr);
+
+      const row = document.createElement("tr");
+
+      hours.forEach(h => {
+        const key = room + "-" + h;
+        const td = document.createElement("td");
+
+        if (reservations[key]) {
+          td.innerText = reservations[key].name;
+          td.className = "reserved";
+
+          // Permitir cancelar (opcional)
+          td.onclick = async () => {
+            if (confirm("¿Cancelar reserva?")) {
+              await deleteDoc(doc(db, "reservas", reservations[key].id));
+            }
+          };
+
+        } else {
+          td.innerText = "Libre";
+          td.className = "free";
+          td.onclick = () => reserve(room, h);
+        }
+
+        row.appendChild(td);
+      });
+
+      table.appendChild(row);
+      div.appendChild(table);
+      container.appendChild(div);
+    });
+  }
+
+  async function reserve(room, hour) {
+    const name = prompt("¿Quién reserva?");
+    if (!name) return;
+
+    // evitar doble reserva
+    const q = query(collection(db, "reservas"), where("room", "==", room), where("hour", "==", hour));
+    const snapshot = await getDocs(q);
+    if (!snapshot.empty) {
+      alert("Ya está reservada");
+      return;
+    }
+
+    await addDoc(collection(db, "reservas"), {
+      room,
+      hour,
+      name
+    });
+  }
+
+  // 🔄 Escuchar cambios en tiempo real
+  onSnapshot(collection(db, "reservas"), (snapshot) => {
+    reservations = {};
+
+    snapshot.forEach(docSnap => {
+      const data = docSnap.data();
+      const key = data.room + "-" + data.hour;
+      reservations[key] = {
+        name: data.name,
+        id: docSnap.id
+      };
+    });
+
+    render();
+  });
+</script>
+
+</body>
+</html>
